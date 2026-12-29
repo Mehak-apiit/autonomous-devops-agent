@@ -1,12 +1,22 @@
-from fastapi import FastAPI
+from contextlib import asynccontextmanager
+from fastapi import FastAPI, HTTPException
 from app.core.config import get_settings
+from app.core.database import check_db_connection, create_db_and_tables
 
 settings = get_settings()
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    create_db_and_tables()
+    yield
+
 
 app = FastAPI(
     title=settings.app_name,
     version="0.1.0",
     debug=settings.debug,
+    lifespan=lifespan,
 )
 
 
@@ -17,3 +27,13 @@ def health_check():
         "service": settings.app_name,
         "environment": settings.app_env,
     }
+
+
+@app.get("/health/db", tags=["System"])
+def db_health_check():
+    try:
+        check_db_connection()
+        return {"status": "ok", "database": "connected"}
+    except Exception as exc:
+        detail = f"Database connection failed: {exc}" if settings.debug else "Database unavailable"
+        raise HTTPException(status_code=503, detail=detail)

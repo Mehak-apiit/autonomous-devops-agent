@@ -6,6 +6,7 @@ class Settings(BaseSettings):
     app_name: str = "Autonomous DevOps Agent"
     app_env: str = "development"
     debug: bool = True
+    database_url: str = "postgresql+psycopg://devops_user:devops_password@localhost:5433/devops_agent"
 
     model_config = SettingsConfigDict(
         env_file=".env",

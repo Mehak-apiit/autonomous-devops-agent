@@ -1,5 +1,7 @@
 from collections.abc import Generator
+
 from sqlmodel import Session, SQLModel, create_engine, text
+
 from app.core.config import get_settings
 
 settings = get_settings()
@@ -12,6 +14,8 @@ engine = create_engine(
 
 
 def create_db_and_tables() -> None:
+    import app.models  # noqa: F401
+
     SQLModel.metadata.create_all(engine)
 
 

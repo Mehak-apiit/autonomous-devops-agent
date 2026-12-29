@@ -17,5 +17,39 @@ services:
       timeout: 5s
       retries: 5
 
+  sim-order-service:
+    image: devops-sim-service:local
+    build: ./simulation
+    container_name: sim-order-service
+    restart: "no"
+    environment:
+      SERVICE_NAME: sim-order-service
+      PORT: "8080"
+    ports:
+      - "8101:8080"
+    healthcheck:
+      test: ["CMD", "python", "/app/server.py", "--healthcheck"]
+      interval: 10s
+      timeout: 4s
+      retries: 2
+      start_period: 5s
+
+  sim-auth-service:
+    image: devops-sim-service:local
+    build: ./simulation
+    container_name: sim-auth-service
+    restart: "no"
+    environment:
+      SERVICE_NAME: sim-auth-service
+      PORT: "8080"
+    ports:
+      - "8102:8080"
+    healthcheck:
+      test: ["CMD", "python", "/app/server.py", "--healthcheck"]
+      interval: 10s
+      timeout: 4s
+      retries: 2
+      start_period: 5s
+
 volumes:
   postgres_data:

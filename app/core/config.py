@@ -7,6 +7,8 @@ class Settings(BaseSettings):
     app_env: str = "development"
     debug: bool = True
     database_url: str = "postgresql+psycopg://devops_user:devops_password@localhost:5433/devops_agent"
+    groq_api_key: str = ""
+    groq_model: str = "openai/gpt-oss-120b"
 
     model_config = SettingsConfigDict(
         env_file=".env",

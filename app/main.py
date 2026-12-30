@@ -2,6 +2,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException
 
+from app.api.diagnostics import router as diagnostics_router
 from app.api.incidents import router as incidents_router
 from app.core.config import get_settings
 from app.core.database import check_db_connection, create_db_and_tables
@@ -23,6 +24,7 @@ app = FastAPI(
 )
 
 app.include_router(incidents_router)
+app.include_router(diagnostics_router)
 
 
 @app.get("/health", tags=["System"])

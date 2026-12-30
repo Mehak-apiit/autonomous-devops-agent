@@ -7,6 +7,7 @@ from app.api.incidents import router as incidents_router
 from app.api.investigations import router as investigations_router
 from app.core.config import get_settings
 from app.core.database import check_db_connection, create_db_and_tables
+from app.api.remediation import router as remediation_router
 
 settings = get_settings()
 
@@ -27,6 +28,7 @@ app = FastAPI(
 app.include_router(incidents_router)
 app.include_router(diagnostics_router)
 app.include_router(investigations_router)
+app.include_router(remediation_router)
 
 
 @app.get("/health", tags=["System"])

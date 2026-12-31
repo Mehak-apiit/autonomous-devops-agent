@@ -1,5 +1,6 @@
 from contextlib import asynccontextmanager
 from app.api.verification import router as verification_router
+from app.api.workflows import router as workflows_router
 from app.api.reports import router as reports_router
 
 from fastapi import FastAPI, HTTPException
@@ -33,6 +34,7 @@ app.include_router(investigations_router)
 app.include_router(remediation_router)
 app.include_router(verification_router)
 app.include_router(reports_router)
+app.include_router(workflows_router)
 
 
 @app.get("/health", tags=["System"])

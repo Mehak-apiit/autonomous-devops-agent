@@ -1,0 +1,50 @@
+[
+  {
+    "id": "eval-01-order-db-timeout",
+    "service_name": "sim-order-service",
+    "fault_mode": "db_timeout",
+    "title": "Order service DB timeout spike",
+    "description": "Simulated database timeout errors causing elevated 5xx responses on order API.",
+    "severity": "high",
+    "decision": "approved",
+    "expected_incident_status": "resolved",
+    "expect_pause": true,
+    "expect_execute": true
+  },
+  {
+    "id": "eval-02-auth-high-latency",
+    "service_name": "sim-auth-service",
+    "fault_mode": "high_latency",
+    "title": "Auth service latency degradation",
+    "description": "Simulated high response latency affecting token validation endpoints.",
+    "severity": "medium",
+    "decision": "approved",
+    "expected_incident_status": "resolved",
+    "expect_pause": true,
+    "expect_execute": true
+  },
+  {
+    "id": "eval-03-order-error-spike-rejected",
+    "service_name": "sim-order-service",
+    "fault_mode": "error_spike",
+    "title": "Order service error spike (human reject test)",
+    "description": "Simulated error spike where on-call operator rejects automated restart.",
+    "severity": "critical",
+    "decision": "rejected",
+    "expected_incident_status": "rejected",
+    "expect_pause": true,
+    "expect_execute": false
+  },
+  {
+    "id": "eval-04-auth-memory-leak-rejected",
+    "service_name": "sim-auth-service",
+    "fault_mode": "memory_leak",
+    "title": "Auth service memory leak warning (human reject test)",
+    "description": "Simulated rising memory footprint where operator requests manual inspection first.",
+    "severity": "high",
+    "decision": "rejected",
+    "expected_incident_status": "rejected",
+    "expect_pause": true,
+    "expect_execute": false
+  }
+]

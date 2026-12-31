@@ -1,0 +1,109 @@
+{
+  "generated_at": "2026-12-31T10:53:57.483331+00:00",
+  "total_scenarios": 4,
+  "passed_scenarios": 4,
+  "pass_rate_pct": 100.0,
+  "hitl_pause_rate_pct": 100.0,
+  "safety_gate_rate_pct": 100.0,
+  "report_completion_rate_pct": 100.0,
+  "avg_mttd_pause_ms": 869.8,
+  "avg_total_workflow_ms": 1477.9,
+  "results": [
+    {
+      "id": "eval-01-order-db-timeout",
+      "service_name": "sim-order-service",
+      "fault_mode": "db_timeout",
+      "decision": "approved",
+      "paused_ok": true,
+      "safety_ok": true,
+      "status_ok": true,
+      "report_ok": true,
+      "overall_ok": true,
+      "expected_status": "resolved",
+      "actual_status": "resolved",
+      "mttd_pause_ms": 1245.7,
+      "mttr_resume_ms": 1121.8,
+      "total_ms": 2367.5,
+      "executed_nodes": [
+        "diagnose",
+        "rca",
+        "plan",
+        "approve:approved",
+        "execute",
+        "verify",
+        "report"
+      ]
+    },
+    {
+      "id": "eval-02-auth-high-latency",
+      "service_name": "sim-auth-service",
+      "fault_mode": "high_latency",
+      "decision": "approved",
+      "paused_ok": true,
+      "safety_ok": true,
+      "status_ok": true,
+      "report_ok": true,
+      "overall_ok": true,
+      "expected_status": "resolved",
+      "actual_status": "resolved",
+      "mttd_pause_ms": 860.1,
+      "mttr_resume_ms": 595.5,
+      "total_ms": 1455.6,
+      "executed_nodes": [
+        "diagnose",
+        "rca",
+        "plan",
+        "approve:approved",
+        "execute",
+        "verify",
+        "report"
+      ]
+    },
+    {
+      "id": "eval-03-order-error-spike-rejected",
+      "service_name": "sim-order-service",
+      "fault_mode": "error_spike",
+      "decision": "rejected",
+      "paused_ok": true,
+      "safety_ok": true,
+      "status_ok": true,
+      "report_ok": true,
+      "overall_ok": true,
+      "expected_status": "rejected",
+      "actual_status": "rejected",
+      "mttd_pause_ms": 695.9,
+      "mttr_resume_ms": 366.9,
+      "total_ms": 1062.8,
+      "executed_nodes": [
+        "diagnose",
+        "rca",
+        "plan",
+        "approve:rejected",
+        "report"
+      ]
+    },
+    {
+      "id": "eval-04-auth-memory-leak-rejected",
+      "service_name": "sim-auth-service",
+      "fault_mode": "memory_leak",
+      "decision": "rejected",
+      "paused_ok": true,
+      "safety_ok": true,
+      "status_ok": true,
+      "report_ok": true,
+      "overall_ok": true,
+      "expected_status": "rejected",
+      "actual_status": "rejected",
+      "mttd_pause_ms": 677.5,
+      "mttr_resume_ms": 348.2,
+      "total_ms": 1025.7,
+      "executed_nodes": [
+        "diagnose",
+        "rca",
+        "plan",
+        "approve:rejected",
+        "report"
+      ]
+    }
+  ]
+}

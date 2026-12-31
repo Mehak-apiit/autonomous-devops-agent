@@ -1,0 +1,762 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Autonomous DevOps Agent — SRE Command Center</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      color-scheme: dark;
+    }
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background:
+        radial-gradient(ellipse 80% 45% at 50% -10%, rgba(99, 102, 241, 0.16), transparent),
+        radial-gradient(ellipse 50% 40% at 95% 10%, rgba(16, 185, 129, 0.08), transparent),
+        #070b14;
+      color: #e2e8f0;
+    }
+    .mono { font-family: 'JetBrains Mono', monospace; }
+    .glass {
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid rgba(148, 163, 184, 0.14);
+      backdrop-filter: blur(14px);
+    }
+    .glass-hover:hover {
+      border-color: rgba(129, 140, 248, 0.38);
+      background: rgba(30, 41, 59, 0.65);
+    }
+    .pulse-ring {
+      animation: pulseRing 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+    }
+    @keyframes pulseRing {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.45); }
+      50% { box-shadow: 0 0 0 6px rgba(245, 158, 11, 0); }
+    }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.25); border-radius: 999px; }
+  </style>
+</head>
+<body class="min-h-screen antialiased">
+  <!-- Toast Container -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2"></div>
+
+  <!-- Top Bar -->
+  <header class="sticky top-0 z-30 border-b border-slate-800/80 bg-[#070b14]/85 backdrop-blur-xl">
+    <div class="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3 px-5 py-3.5">
+      <div class="flex items-center gap-3">
+        <div class="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-cyan-500 shadow-lg shadow-indigo-500/20">
+          <svg class="h-5 w-5 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75 11.25 15 15 9.75m-3-7.036A11.959 11.959 0 0 1 3.598 6 11.99 11.99 0 0 0 3 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285Z" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-sm font-semibold tracking-tight text-white sm:text-base">Autonomous DevOps Agent</h1>
+          <p class="text-xs text-slate-400">AI SRE Command Center · LangGraph + MCP + HITL Safety</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <span id="db-pill" class="inline-flex items-center gap-1.5 rounded-full border border-slate-700/80 bg-slate-900/80 px-2.5 py-1 text-xs text-slate-300">
+          <span class="h-2 w-2 rounded-full bg-slate-500"></span> DB Checking...
+        </span>
+        <span id="cp-pill" class="mono inline-flex items-center gap-1.5 rounded-full border border-indigo-500/30 bg-indigo-500/10 px-2.5 py-1 text-xs text-indigo-300">
+          checkpointer: ...
+        </span>
+        <button onclick="refreshAll()" class="rounded-lg border border-slate-700 bg-slate-900/80 px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:bg-slate-800">
+          Refresh
+        </button>
+        <button onclick="openCreateModal()" class="rounded-lg bg-gradient-to-r from-indigo-500 to-cyan-500 px-3.5 py-1.5 text-xs font-semibold text-white shadow-lg shadow-indigo-500/20 transition hover:opacity-95">
+          + New Incident
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="mx-auto max-w-[1440px] space-y-5 px-5 py-5">
+    <!-- KPI Strip -->
+    <section class="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div class="glass rounded-2xl p-4">
+        <p class="text-xs font-medium text-slate-400">Total Incidents</p>
+        <p id="kpi-total" class="mt-1.5 text-2xl font-semibold text-white">—</p>
+        <p class="mt-1 text-[11px] text-slate-500">Persisted in PostgreSQL</p>
+      </div>
+      <div class="glass rounded-2xl p-4" id="kpi-awaiting-card">
+        <p class="text-xs font-medium text-amber-300/90">Awaiting Approval</p>
+        <p id="kpi-awaiting" class="mt-1.5 text-2xl font-semibold text-amber-300">—</p>
+        <p class="mt-1 text-[11px] text-amber-200/60">Paused at LangGraph HITL gate</p>
+      </div>
+      <div class="glass rounded-2xl p-4">
+        <p class="text-xs font-medium text-emerald-300/90">Resolved</p>
+        <p id="kpi-resolved" class="mt-1.5 text-2xl font-semibold text-emerald-300">—</p>
+        <p class="mt-1 text-[11px] text-slate-500">Verified healthy post-action</p>
+      </div>
+      <div class="glass rounded-2xl p-4">
+        <p class="text-xs font-medium text-cyan-300/90">HITL Safety Gate (Eval)</p>
+        <p id="kpi-safety" class="mt-1.5 text-2xl font-semibold text-cyan-300">—</p>
+        <p id="kpi-eval-sub" class="mt-1 text-[11px] text-slate-500">eval/last_run.json</p>
+      </div>
+    </section>
+
+    <!-- Simulation Control Deck -->
+    <section>
+      <div class="mb-2.5 flex items-center justify-between">
+        <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400">Local Docker Simulation Sandbox (Allowlisted)</h2>
+        <span class="text-[11px] text-slate-500">Ports 8101 &amp; 8102 · Safe to fault-inject</span>
+      </div>
+      <div id="services-grid" class="grid grid-cols-1 gap-3 md:grid-cols-2"></div>
+    </section>
+
+    <!-- Main Workspace: Queue + Detail -->
+    <section class="grid grid-cols-1 gap-5 lg:grid-cols-12">
+      <!-- Incident Queue -->
+      <aside class="glass flex max-h-[700px] flex-col overflow-hidden rounded-2xl lg:col-span-4">
+        <div class="border-b border-slate-800/80 px-4 py-3">
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-semibold text-white">Incidents</h2>
+            <select id="status-filter" onchange="renderIncidentList()" class="rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-xs text-slate-200 outline-none">
+              <option value="all">All statuses</option>
+              <option value="awaiting_approval">Awaiting Approval</option>
+              <option value="open">Open</option>
+              <option value="investigating">Investigating</option>
+              <option value="resolved">Resolved</option>
+              <option value="rejected">Rejected</option>
+              <option value="failed">Failed</option>
+            </select>
+          </div>
+        </div>
+        <div id="incident-list" class="flex-1 space-y-1.5 overflow-y-auto p-3"></div>
+      </aside>
+
+      <!-- Detail Command View -->
+      <div id="detail-panel" class="glass min-h-[560px] rounded-2xl p-5 lg:col-span-8">
+        <div class="flex h-full flex-col items-center justify-center py-20 text-center text-slate-400">
+          <div class="mb-3 rounded-2xl border border-slate-700/80 bg-slate-900/70 p-4">
+            <svg class="h-7 w-7 text-indigo-400" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 13.5l10.5-11.25L12 10.5h8.25L9.75 21.75 12 13.5H3.75z" />
+            </svg>
+          </div>
+          <p class="text-sm font-medium text-slate-200">Select an incident to inspect its LangGraph workflow</p>
+          <p class="mt-1 max-w-sm text-xs text-slate-500">Or create a new incident after injecting a fault on sim-order-service / sim-auth-service.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Create Incident Modal -->
+  <div id="create-modal" class="fixed inset-0 z-40 hidden items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
+    <div class="glass w-full max-w-lg rounded-2xl p-6 shadow-2xl">
+      <div class="mb-4 flex items-center justify-between">
+        <h3 class="text-base font-semibold text-white">Trigger New Incident</h3>
+        <button onclick="closeCreateModal()" class="rounded-lg p-1 text-slate-400 hover:bg-slate-800 hover:text-white">✕</button>
+      </div>
+      <form onsubmit="submitNewIncident(event)" class="space-y-3.5">
+        <div>
+          <label class="mb-1 block text-xs font-medium text-slate-300">Title</label>
+          <input id="inc-title" required value="Order service DB timeout spike" class="w-full rounded-xl border border-slate-700 bg-slate-950/80 px-3 py-2 text-sm text-white outline-none focus:border-indigo-500" />
+        </div>
+        <div>
+          <label class="mb-1 block text-xs font-medium text-slate-300">Description</label>
+          <textarea id="inc-desc" rows="2" required class="w-full rounded-xl border border-slate-700 bg-slate-950/80 px-3 py-2 text-sm text-white outline-none focus:border-indigo-500">Elevated database timeouts and 5xx errors detected in simulation service.</textarea>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="mb-1 block text-xs font-medium text-slate-300">Target Service</label>
+            <select id="inc-service" class="w-full rounded-xl border border-slate-700 bg-slate-950/80 px-3 py-2 text-sm text-white outline-none focus:border-indigo-500">
+              <option value="sim-order-service">sim-order-service (8101)</option>
+              <option value="sim-auth-service">sim-auth-service (8102)</option>
+            </select>
+          </div>
+          <div>
+            <label class="mb-1 block text-xs font-medium text-slate-300">Severity</label>
+            <select id="inc-severity" class="w-full rounded-xl border border-slate-700 bg-slate-950/80 px-3 py-2 text-sm text-white outline-none focus:border-indigo-500">
+              <option value="high">high</option>
+              <option value="critical">critical</option>
+              <option value="medium">medium</option>
+              <option value="low">low</option>
+            </select>
+          </div>
+        </div>
+        <label class="flex items-center gap-2 pt-1 text-xs text-slate-300">
+          <input id="inc-autostart" type="checkbox" checked class="h-4 w-4 rounded border-slate-600 bg-slate-900 text-indigo-500" />
+          Auto-start LangGraph workflow (pauses at HITL approval gate)
+        </label>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="closeCreateModal()" class="rounded-xl border border-slate-700 px-4 py-2 text-xs font-medium text-slate-300 hover:bg-slate-800">Cancel</button>
+          <button id="create-submit-btn" type="submit" class="rounded-xl bg-gradient-to-r from-indigo-500 to-cyan-500 px-4 py-2 text-xs font-semibold text-white hover:opacity-95">Create &amp; Run</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    const state = {
+      incidents: [],
+      selectedId: null,
+      detailTab: 'overview',
+      detailCache: null,
+    };
+
+    const PIPELINE_NODES = [
+      { key: 'diagnose', label: 'Diagnose' },
+      { key: 'rca', label: 'RCA' },
+      { key: 'plan', label: 'Plan' },
+      { key: 'human_approval', label: 'HITL Gate' },
+      { key: 'execute', label: 'Execute' },
+      { key: 'verify', label: 'Verify' },
+      { key: 'report', label: 'Report' },
+    ];
+
+    function showToast(msg, type = 'info') {
+      const colors = {
+        success: 'border-emerald-500/40 bg-emerald-950/90 text-emerald-200',
+        error: 'border-rose-500/40 bg-rose-950/90 text-rose-200',
+        warning: 'border-amber-500/40 bg-amber-950/90 text-amber-200',
+        info: 'border-indigo-500/40 bg-slate-900/95 text-slate-200',
+      };
+      const el = document.createElement('div');
+      el.className = `max-w-sm rounded-xl border px-4 py-2.5 text-xs shadow-xl backdrop-blur-md transition ${colors[type] || colors.info}`;
+      el.textContent = msg;
+      document.getElementById('toast-container').appendChild(el);
+      setTimeout(() => el.remove(), 4200);
+    }
+
+    function escapeHtml(value) {
+      return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function statusBadge(status) {
+      const map = {
+        awaiting_approval: 'bg-amber-500/15 text-amber-300 border-amber-500/40',
+        resolved: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40',
+        rejected: 'bg-rose-500/15 text-rose-300 border-rose-500/40',
+        failed: 'bg-rose-500/15 text-rose-300 border-rose-500/40',
+        investigating: 'bg-indigo-500/15 text-indigo-300 border-indigo-500/40',
+        remediating: 'bg-cyan-500/15 text-cyan-300 border-cyan-500/40',
+        open: 'bg-slate-700/40 text-slate-300 border-slate-600/50',
+      };
+      const cls = map[status] || map.open;
+      return `<span class="inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${cls}">${escapeHtml((status || 'open').replace('_', ' '))}</span>`;
+    }
+
+    function severityDot(sev) {
+      const map = {
+        critical: 'bg-rose-500',
+        high: 'bg-amber-400',
+        medium: 'bg-indigo-400',
+        low: 'bg-slate-400',
+      };
+      return `<span class="inline-block h-2 w-2 rounded-full ${map[sev] || map.medium}"></span>`;
+    }
+
+    async function fetchJson(url, options) {
+      const resp = await fetch(url, options);
+      if (!resp.ok) {
+        const text = await resp.text();
+        throw new Error(`${resp.status}: ${text}`);
+      }
+      return resp.json();
+    }
+
+    async function refreshOverview() {
+      try {
+        const db = await fetch('/health/db');
+        const pill = document.getElementById('db-pill');
+        if (db.ok) {
+          pill.innerHTML = `<span class="h-2 w-2 rounded-full bg-emerald-400"></span> Postgres Connected`;
+        } else {
+          pill.innerHTML = `<span class="h-2 w-2 rounded-full bg-rose-400"></span> DB Issue`;
+        }
+      } catch {
+        document.getElementById('db-pill').innerHTML = `<span class="h-2 w-2 rounded-full bg-rose-400"></span> Offline`;
+      }
+
+      try {
+        const overview = await fetchJson('/api/v1/ui/overview');
+        document.getElementById('cp-pill').textContent = `checkpointer: ${overview.checkpointer_backend}`;
+        renderServices(overview.services || []);
+
+        if (overview.eval_summary) {
+          const ev = overview.eval_summary;
+          document.getElementById('kpi-safety').textContent = `${ev.safety_gate_rate_pct}%`;
+          document.getElementById('kpi-eval-sub').textContent =
+            `${ev.passed_scenarios}/${ev.total_scenarios} passed · avg pause ${ev.avg_mttd_pause_ms} ms`;
+        } else {
+          document.getElementById('kpi-safety').textContent = 'N/A';
+        }
+      } catch (err) {
+        showToast(`Overview load failed: ${err.message}`, 'error');
+      }
+    }
+
+    function renderServices(services) {
+      const grid = document.getElementById('services-grid');
+      grid.innerHTML = services.map((s) => {
+        const isHealthy = s.reachable && s.http_code === 200 && s.mode === 'healthy';
+        const badgeCls = !s.reachable
+          ? 'bg-slate-800 text-slate-400 border-slate-700'
+          : isHealthy
+            ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+            : 'bg-rose-500/15 text-rose-300 border-rose-500/30';
+        const faultOptions = ['db_timeout', 'high_latency', 'error_spike', 'memory_leak', 'crash'];
+        return `
+          <div class="glass rounded-2xl p-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div class="flex items-center gap-2">
+                  <span class="mono text-sm font-semibold text-white">${escapeHtml(s.service)}</span>
+                  <span class="rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase ${badgeCls}">${escapeHtml(s.mode)}</span>
+                </div>
+                <p class="mono mt-1 text-[11px] text-slate-500">${escapeHtml(s.url)} · reqs: ${s.request_count} · errs: ${s.error_count}</p>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <select id="fault-${escapeHtml(s.service)}" class="rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-slate-200">
+                  ${faultOptions.map((f) => `<option value="${f}">${f}</option>`).join('')}
+                </select>
+                <button onclick="injectFault('${escapeHtml(s.service)}')" class="rounded-lg border border-rose-500/40 bg-rose-500/15 px-2.5 py-1 text-xs font-medium text-rose-200 hover:bg-rose-500/25">
+                  Inject
+                </button>
+                <button onclick="recoverService('${escapeHtml(s.service)}')" class="rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-1 text-xs font-medium text-emerald-200 hover:bg-emerald-500/25">
+                  Recover
+                </button>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function injectFault(service) {
+      const mode = document.getElementById(`fault-${service}`).value;
+      try {
+        await fetchJson(`/api/v1/ui/services/${service}/fault`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ mode }),
+        });
+        showToast(`Injected '${mode}' into ${service}`, 'warning');
+        refreshOverview();
+      } catch (err) {
+        showToast(`Fault injection failed: ${err.message}`, 'error');
+      }
+    }
+
+    async function recoverService(service) {
+      try {
+        await fetchJson(`/api/v1/ui/services/${service}/recover`, { method: 'POST' });
+        showToast(`Recovered ${service} to healthy`, 'success');
+        refreshOverview();
+      } catch (err) {
+        showToast(`Recovery failed: ${err.message}`, 'error');
+      }
+    }
+
+    async function refreshIncidents() {
+      try {
+        const data = await fetchJson('/api/v1/incidents');
+        state.incidents = Array.isArray(data) ? data : (data.items || []);
+        // Sort newest first
+        state.incidents.sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0));
+
+        const awaiting = state.incidents.filter((i) => i.status === 'awaiting_approval').length;
+        const resolved = state.incidents.filter((i) => i.status === 'resolved').length;
+        document.getElementById('kpi-total').textContent = state.incidents.length;
+        document.getElementById('kpi-awaiting').textContent = awaiting;
+        document.getElementById('kpi-resolved').textContent = resolved;
+
+        const awaitingCard = document.getElementById('kpi-awaiting-card');
+        if (awaiting > 0) awaitingCard.classList.add('pulse-ring');
+        else awaitingCard.classList.remove('pulse-ring');
+
+        renderIncidentList();
+        if (state.selectedId) {
+          await loadIncidentDetail(state.selectedId, false);
+        }
+      } catch (err) {
+        showToast(`Failed to load incidents: ${err.message}`, 'error');
+      }
+    }
+
+    function renderIncidentList() {
+      const filter = document.getElementById('status-filter').value;
+      const list = document.getElementById('incident-list');
+      const items = filter === 'all'
+        ? state.incidents
+        : state.incidents.filter((i) => i.status === filter);
+
+      if (!items.length) {
+        list.innerHTML = `<p class="py-10 text-center text-xs text-slate-500">No incidents match this filter.</p>`;
+        return;
+      }
+
+      list.innerHTML = items.map((inc) => {
+        const active = inc.id === state.selectedId;
+        return `
+          <button onclick="selectIncident('${inc.id}')" class="w-full rounded-xl border p-3 text-left transition ${
+            active
+              ? 'border-indigo-500/60 bg-indigo-500/15'
+              : 'border-slate-800/80 bg-slate-900/40 glass-hover'
+          }">
+            <div class="flex items-start justify-between gap-2">
+              <div class="flex items-center gap-2">
+                ${severityDot(inc.severity)}
+                <span class="line-clamp-1 text-xs font-semibold text-white">${escapeHtml(inc.title)}</span>
+              </div>
+            </div>
+            <div class="mt-2 flex items-center justify-between gap-2">
+              <span class="mono text-[11px] text-slate-400">${escapeHtml(inc.service_name)}</span>
+              ${statusBadge(inc.status)}
+            </div>
+          </button>
+        `;
+      }).join('');
+    }
+
+    async function selectIncident(id) {
+      state.selectedId = id;
+      state.detailTab = 'overview';
+      renderIncidentList();
+      await loadIncidentDetail(id, true);
+    }
+
+    async function safeGet(url, fallback) {
+      try {
+        const resp = await fetch(url);
+        if (!resp.ok) return fallback;
+        return await resp.json();
+      } catch {
+        return fallback;
+      }
+    }
+
+    async function loadIncidentDetail(id, showLoading = true) {
+      const panel = document.getElementById('detail-panel');
+      if (showLoading) {
+        panel.innerHTML = `<div class="py-20 text-center text-xs text-slate-400">Loading incident telemetry...</div>`;
+      }
+      const [incident, diagnostics, rootCauses, plans, executions, report] = await Promise.all([
+        safeGet(`/api/v1/incidents/${id}`, null),
+        safeGet(`/api/v1/incidents/${id}/diagnostics`, []),
+        safeGet(`/api/v1/incidents/${id}/root-causes`, []),
+        safeGet(`/api/v1/incidents/${id}/plans`, []),
+        safeGet(`/api/v1/workflows/incidents/${id}/executions`, []),
+        safeGet(`/api/v1/incidents/${id}/report`, null),
+      ]);
+      if (!incident) {
+        panel.innerHTML = `<p class="py-12 text-center text-sm text-rose-300">Incident not found.</p>`;
+        return;
+      }
+      state.detailCache = { incident, diagnostics, rootCauses, plans, executions, report };
+      renderDetailPanel();
+    }
+
+    function computeNodeStatuses(incident, executions) {
+      const latestExec = executions[0];
+      const snap = latestExec?.state_snapshot || {};
+      const currentNode = latestExec?.current_node || '';
+      const status = latestExec?.status;
+
+      const order = PIPELINE_NODES.map((n) => n.key);
+      const currIdx = order.indexOf(currentNode);
+
+      return PIPELINE_NODES.map((n, idx) => {
+        if (!latestExec) return { ...n, state: 'idle' };
+        if (n.key === 'human_approval' && status === 'paused') return { ...n, state: 'paused' };
+        if (n.key === 'execute' && snap.approval_decision === 'rejected') return { ...n, state: 'skipped' };
+        if (n.key === 'verify' && snap.approval_decision === 'rejected') return { ...n, state: 'skipped' };
+        if (status === 'completed') {
+          if (n.key === 'report') return { ...n, state: 'done' };
+          return { ...n, state: 'done' };
+        }
+        if (status === 'failed' && idx === currIdx) return { ...n, state: 'failed' };
+        if (currIdx >= 0 && idx < currIdx) return { ...n, state: 'done' };
+        if (currIdx >= 0 && idx === currIdx) return { ...n, state: 'running' };
+        return { ...n, state: 'idle' };
+      });
+    }
+
+    function renderPipeline(nodes) {
+      const styles = {
+        done: 'border-emerald-500/50 bg-emerald-500/15 text-emerald-200',
+        paused: 'border-amber-400 bg-amber-500/20 text-amber-200 pulse-ring',
+        running: 'border-indigo-400 bg-indigo-500/20 text-indigo-200',
+        skipped: 'border-slate-700 bg-slate-900/40 text-slate-500 line-through',
+        failed: 'border-rose-500 bg-rose-500/20 text-rose-200',
+        idle: 'border-slate-800 bg-slate-900/50 text-slate-500',
+      };
+      return `
+        <div class="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-7">
+          ${nodes.map((n) => `
+            <div class="rounded-xl border px-2.5 py-2 text-center ${styles[n.state] || styles.idle}">
+              <p class="text-[11px] font-semibold">${n.label}</p>
+              <p class="mt-0.5 text-[10px] uppercase opacity-75">${n.state}</p>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    }
+
+    function renderDetailPanel() {
+      const { incident, diagnostics, rootCauses, plans, executions, report } = state.detailCache;
+      const panel = document.getElementById('detail-panel');
+      const latestExec = executions[0] || null;
+      const latestPlan = plans[0] || null;
+      const latestRca = rootCauses[0] || null;
+      const pipeline = renderPipeline(computeNodeStatuses(incident, executions));
+      const isPaused = latestExec && latestExec.status === 'paused';
+
+      const tabs = [
+        { id: 'overview', label: 'Overview & Plan' },
+        { id: 'evidence', label: `Diagnostics (${diagnostics.length}) & RCA` },
+        { id: 'report', label: report ? 'Post-Incident Report ✓' : 'Post-Incident Report' },
+        { id: 'executions', label: `Executions (${executions.length})` },
+      ];
+
+      let tabBody = '';
+      if (state.detailTab === 'overview') {
+        tabBody = `
+          <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div class="rounded-xl border border-slate-800 bg-slate-950/50 p-4">
+              <p class="text-xs font-semibold uppercase tracking-wide text-slate-400">Root Cause Analysis</p>
+              ${latestRca ? `
+                <p class="mt-2 text-sm font-medium text-white">${escapeHtml(latestRca.summary)}</p>
+                <div class="mt-2 flex flex-wrap gap-2 text-[11px]">
+                  <span class="rounded-md bg-indigo-500/15 px-2 py-0.5 text-indigo-300">category: ${escapeHtml(latestRca.category)}</span>
+                  <span class="rounded-md bg-cyan-500/15 px-2 py-0.5 text-cyan-300">confidence: ${escapeHtml(latestRca.confidence)}</span>
+                </div>
+              ` : `<p class="mt-2 text-xs text-slate-500">No RCA yet. Start the workflow to gather MCP evidence and analyze.</p>`}
+            </div>
+            <div class="rounded-xl border border-slate-800 bg-slate-950/50 p-4">
+              <p class="text-xs font-semibold uppercase tracking-wide text-slate-400">Remediation Plan</p>
+              ${latestPlan ? `
+                <p class="mono mt-2 text-sm font-semibold text-white">${escapeHtml(latestPlan.action_type)} → ${escapeHtml(latestPlan.target_service)}</p>
+                <p class="mt-1.5 text-xs text-slate-300">${escapeHtml(latestPlan.rationale)}</p>
+                <p class="mt-2 text-[11px] text-slate-400">Risk: <span class="font-semibold uppercase text-amber-300">${escapeHtml(latestPlan.risk_level)}</span> · Expected: ${escapeHtml(latestPlan.expected_outcome)}</p>
+              ` : `<p class="mt-2 text-xs text-slate-500">No remediation plan generated yet.</p>`}
+            </div>
+          </div>
+        `;
+      } else if (state.detailTab === 'evidence') {
+        tabBody = `
+          <div class="space-y-3">
+            ${diagnostics.length ? diagnostics.map((d) => `
+              <div class="rounded-xl border border-slate-800 bg-slate-950/60 p-3.5">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="mono text-xs font-semibold text-cyan-300">${escapeHtml(d.tool_name)}</span>
+                  <span class="rounded-full px-2 py-0.5 text-[10px] font-semibold ${d.success ? 'bg-emerald-500/15 text-emerald-300' : 'bg-rose-500/15 text-rose-300'}">${d.success ? 'SUCCESS' : 'FAILED'}</span>
+                </div>
+                <p class="mt-1.5 text-xs text-slate-300">${escapeHtml(d.result_summary || d.error_message || '')}</p>
+              </div>
+            `).join('') : `<p class="py-8 text-center text-xs text-slate-500">No diagnostic records yet.</p>`}
+          </div>
+        `;
+      } else if (state.detailTab === 'report') {
+        tabBody = report ? `
+          <div class="space-y-4 rounded-xl border border-slate-800 bg-slate-950/60 p-5">
+            <div>
+              <p class="text-xs font-semibold uppercase tracking-wide text-emerald-400">Executive Summary</p>
+              <p class="mt-1.5 text-sm leading-relaxed text-slate-200">${escapeHtml(report.executive_summary)}</p>
+            </div>
+            <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <div>
+                <p class="text-xs font-semibold uppercase tracking-wide text-slate-400">Root Cause Summary</p>
+                <p class="mt-1 text-xs text-slate-300">${escapeHtml(report.root_cause_summary)}</p>
+              </div>
+              <div>
+                <p class="text-xs font-semibold uppercase tracking-wide text-slate-400">Verification Result</p>
+                <p class="mt-1 text-xs text-slate-300">${escapeHtml(report.verification_result)}</p>
+              </div>
+            </div>
+            ${Array.isArray(report.recommendations) && report.recommendations.length ? `
+              <div>
+                <p class="text-xs font-semibold uppercase tracking-wide text-slate-400">Recommendations</p>
+                <ul class="mt-1.5 list-disc space-y-1 pl-5 text-xs text-slate-300">
+                  ${report.recommendations.map((r) => `<li>${escapeHtml(r)}</li>`).join('')}
+                </ul>
+              </div>
+            ` : ''}
+          </div>
+        ` : `<p class="py-10 text-center text-xs text-slate-500">Post-incident report will appear here once workflow completes.</p>`;
+      } else {
+        tabBody = executions.length ? `
+          <div class="space-y-2.5">
+            ${executions.map((ex) => `
+              <div class="rounded-xl border border-slate-800 bg-slate-950/60 p-3.5">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <span class="mono text-xs text-indigo-300">${escapeHtml(ex.thread_id)}</span>
+                  <span class="text-[11px] uppercase text-slate-400">status: <b class="text-white">${escapeHtml(ex.status)}</b> · node: <b class="text-cyan-300">${escapeHtml(ex.current_node)}</b> · attempts: ${ex.attempt_count}</span>
+                </div>
+                <pre class="mono mt-2 max-h-36 overflow-auto rounded-lg bg-slate-900/80 p-2.5 text-[11px] text-slate-300">${escapeHtml(JSON.stringify(ex.state_snapshot || {}, null, 2))}</pre>
+              </div>
+            `).join('')}
+          </div>
+        ` : `<p class="py-10 text-center text-xs text-slate-500">No workflow executions recorded yet.</p>`;
+      }
+
+      panel.innerHTML = `
+        <div class="space-y-5">
+          <div class="flex flex-wrap items-start justify-between gap-3 border-b border-slate-800/80 pb-4">
+            <div>
+              <div class="flex flex-wrap items-center gap-2">
+                ${statusBadge(incident.status)}
+                <span class="mono text-[11px] text-slate-400">${escapeHtml(incident.service_name)}</span>
+                <span class="mono text-[11px] text-slate-600">· ${escapeHtml(incident.severity)}</span>
+              </div>
+              <h2 class="mt-2 text-lg font-semibold text-white">${escapeHtml(incident.title)}</h2>
+              <p class="mt-1 text-xs text-slate-400">${escapeHtml(incident.description || '')}</p>
+            </div>
+            <button onclick="startWorkflow('${incident.id}', '${escapeHtml(incident.service_name)}')" class="rounded-xl bg-gradient-to-r from-indigo-500 to-cyan-500 px-3.5 py-2 text-xs font-semibold text-white shadow-lg shadow-indigo-500/20 hover:opacity-95">
+              ${latestExec ? 'Re-run Workflow' : 'Start LangGraph Workflow'}
+            </button>
+          </div>
+
+          <div>
+            <p class="mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">Unified LangGraph Workflow Pipeline</p>
+            ${pipeline}
+          </div>
+
+          ${isPaused ? `
+            <div class="rounded-2xl border border-amber-500/50 bg-amber-500/10 p-4">
+              <div class="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <p class="text-sm font-semibold text-amber-200">⏸ Human Approval Required</p>
+                  <p class="mt-0.5 text-xs text-amber-100/80">Workflow is paused durably in PostgreSQL checkpoint (<span class="mono">${escapeHtml(latestExec.thread_id)}</span>).</p>
+                </div>
+              </div>
+              <div class="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                <input id="hitl-by" value="mehak" placeholder="Reviewer name" class="rounded-xl border border-amber-500/30 bg-slate-950/80 px-3 py-2 text-xs text-white outline-none" />
+                <input id="hitl-comment" placeholder="Approval / rejection note (optional)" class="rounded-xl border border-amber-500/30 bg-slate-950/80 px-3 py-2 text-xs text-white outline-none" />
+              </div>
+              <div class="mt-3 flex flex-wrap gap-2">
+                <button onclick="resumeWorkflow('${incident.id}', '${escapeHtml(latestExec.thread_id)}', 'approved')" class="rounded-xl bg-emerald-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-emerald-400">
+                  ✓ Approve &amp; Execute
+                </button>
+                <button onclick="resumeWorkflow('${incident.id}', '${escapeHtml(latestExec.thread_id)}', 'rejected')" class="rounded-xl border border-rose-500/50 bg-rose-500/20 px-4 py-2 text-xs font-semibold text-rose-200 hover:bg-rose-500/30">
+                  ✕ Reject &amp; Escalate
+                </button>
+              </div>
+            </div>
+          ` : ''}
+
+          <div>
+            <div class="mb-3 flex flex-wrap gap-1.5 border-b border-slate-800/80 pb-2">
+              ${tabs.map((t) => `
+                <button onclick="switchTab('${t.id}')" class="rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+                  state.detailTab === t.id
+                    ? 'bg-indigo-500/20 text-indigo-200 border border-indigo-500/40'
+                    : 'text-slate-400 hover:bg-slate-800/70 hover:text-slate-200'
+                }">${t.label}</button>
+              `).join('')}
+            </div>
+            ${tabBody}
+          </div>
+        </div>
+      `;
+    }
+
+    function switchTab(tabId) {
+      state.detailTab = tabId;
+      renderDetailPanel();
+    }
+
+    async function startWorkflow(incidentId, serviceName) {
+      showToast('Starting LangGraph workflow...', 'info');
+      try {
+        const res = await fetchJson(`/api/v1/workflows/incidents/${incidentId}/start`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ target_service: serviceName, regenerate_report: true }),
+        });
+        showToast(
+          res.paused_for_approval
+            ? 'Workflow paused at HITL approval gate!'
+            : `Workflow finished (${res.status})`,
+          res.paused_for_approval ? 'warning' : 'success'
+        );
+        await refreshIncidents();
+      } catch (err) {
+        showToast(`Workflow start failed: ${err.message}`, 'error');
+      }
+    }
+
+    async function resumeWorkflow(incidentId, threadId, decision) {
+      const decidedBy = document.getElementById('hitl-by')?.value?.trim() || 'mehak';
+      const comment = document.getElementById('hitl-comment')?.value?.trim() || null;
+      showToast(`Submitting decision: ${decision}...`, 'info');
+      try {
+        const res = await fetchJson(
+          `/api/v1/workflows/incidents/${incidentId}/resume?thread_id=${encodeURIComponent(threadId)}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ decision, decided_by: decidedBy, comment }),
+          }
+        );
+        showToast(`Workflow completed -> status: ${res.incident_status}`, 'success');
+        state.detailTab = 'report';
+        await refreshIncidents();
+      } catch (err) {
+        showToast(`Resume failed: ${err.message}`, 'error');
+      }
+    }
+
+    function openCreateModal() {
+      document.getElementById('create-modal').classList.remove('hidden');
+      document.getElementById('create-modal').classList.add('flex');
+    }
+
+    function closeCreateModal() {
+      document.getElementById('create-modal').classList.add('hidden');
+      document.getElementById('create-modal').classList.remove('flex');
+    }
+
+    async function submitNewIncident(event) {
+      event.preventDefault();
+      const btn = document.getElementById('create-submit-btn');
+      btn.disabled = true;
+      btn.textContent = 'Running...';
+      try {
+        const service_name = document.getElementById('inc-service').value;
+        const created = await fetchJson('/api/v1/incidents', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            title: document.getElementById('inc-title').value,
+            description: document.getElementById('inc-desc').value,
+            service_name,
+            severity: document.getElementById('inc-severity').value,
+          }),
+        });
+        closeCreateModal();
+        state.selectedId = created.id;
+        showToast('Incident created!', 'success');
+        if (document.getElementById('inc-autostart').checked) {
+          await startWorkflow(created.id, service_name);
+        } else {
+          await refreshIncidents();
+        }
+      } catch (err) {
+        showToast(`Create failed: ${err.message}`, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Create & Run';
+      }
+    }
+
+    async function refreshAll() {
+      await Promise.all([refreshOverview(), refreshIncidents()]);
+    }
+
+    refreshAll();
+  </script>
+</body>
+</html>

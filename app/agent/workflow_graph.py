@@ -224,11 +224,11 @@ def _build_workflow_graph(
 
 
 # Singleton in-memory checkpointer taaki /start aur /resume ke beech graph state zinda rahe
-_DEFAULT_CHECKPOINTER = MemorySaver()
+from app.agent.checkpointer import get_shared_checkpointer
 
 
 def get_default_checkpointer() -> BaseCheckpointSaver:
-    return _DEFAULT_CHECKPOINTER
+    return get_shared_checkpointer()
 
 
 def compile_incident_workflow(
@@ -237,5 +237,6 @@ def compile_incident_workflow(
 ):
     return _build_workflow_graph(
         deps=deps,
-        checkpointer=checkpointer or _DEFAULT_CHECKPOINTER,
+        checkpointer=checkpointer or get_shared_checkpointer(),
     )
+
